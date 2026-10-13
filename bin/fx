@@ -1,0 +1,48 @@
+#!/bin/zsh
+# fx: run a fabric pattern on the clipboard (or piped input), stream the
+# answer, and copy it back to the clipboard.
+#
+#   fx                                    pick a pattern with fzf
+#   fx summarize                          run a named pattern
+#   fx improve_writing -m gpt-5           extra args go straight to fabric
+#   cat notes.txt | fx extract_wisdom     piped input instead of the clipboard
+#
+# tmux: prefix + A opens it in a popup.
+# Your own patterns: $FABRIC_CUSTOM_PATTERNS (default ~/.config/fabric/custom-patterns).
+
+# A tmux popup inherits the server's environment, not .zshrc, so set the CA
+# bundle here too when you're behind a TLS-inspecting proxy.
+[[ -f $HOME/.mac-ca-roots ]] && export SSL_CERT_FILE=$HOME/.mac-ca-roots
+
+custom=${FABRIC_CUSTOM_PATTERNS:-$HOME/.config/fabric/custom-patterns}
+stock=$HOME/.config/fabric/patterns
+
+if [[ -z $1 || $1 == -* ]]; then
+  pattern=$(fabric --shell-complete-list -l </dev/null |
+    fzf --prompt='fabric> ' --reverse --height=60% \
+        --preview "bat --style=plain --color=always $custom/{}/system.md 2>/dev/null || bat --style=plain --color=always $stock/{}/system.md") || exit 1
+else
+  pattern=$1
+  shift
+fi
+
+if [[ -t 0 ]]; then
+  input=$(pbpaste)
+else
+  input=$(cat)
+fi
+if [[ -z ${input//[[:space:]]/} ]]; then
+  print -u2 "fx: no input (clipboard is empty)"
+  exit 1
+fi
+
+out=$(mktemp -t fx)
+trap 'rm -f $out' EXIT
+
+print -rn -- "$input" | fabric -s -p "$pattern" "$@" | tee $out
+if [[ ${pipestatus[2]} -ne 0 ]]; then
+  print -u2 "fx: fabric failed, clipboard left unchanged"
+  exit 1
+fi
+pbcopy < $out
+print -u2 "\n[fx] $pattern: copied to clipboard"
