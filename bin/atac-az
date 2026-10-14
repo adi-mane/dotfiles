@@ -1,0 +1,35 @@
+#!/bin/zsh
+# atac-az: run atac with fresh Azure tokens from your `az login`.
+#
+# The tokens only live in atac's process environment (atac reads OS env vars
+# as {{VAR}}), so nothing is written to disk. They last about an hour; quit
+# and relaunch to refresh.
+#
+#   atac-az                                   TUI
+#   atac-az request send Azure/arm-subscriptions --env prod --status-code
+#
+# tmux: prefix + W opens it in a popup.
+
+export ATAC_MAIN_DIR=${ATAC_MAIN_DIR:-$HOME/api-collections}
+# Behind a TLS-inspecting proxy: use the CA bundle that zsh/.zshrc builds.
+[[ -f $HOME/.mac-ca-roots ]] && export SSL_CERT_FILE=$HOME/.mac-ca-roots
+
+token() { az account get-access-token --resource "$1" --query accessToken -o tsv 2>/dev/null }
+
+# Fetch the three tokens in parallel (each az call takes a second or two).
+tmp=$(mktemp -d -t atac-az)
+trap 'rm -rf $tmp' EXIT
+token https://management.azure.com/           > $tmp/arm  &
+token https://cognitiveservices.azure.com     > $tmp/aoai &
+token 2ff814a6-3304-4ab8-85cb-cd0e6f879c1d   > $tmp/dbx  &   # Azure Databricks
+wait
+
+export ARM_TOKEN=$(<$tmp/arm) AOAI_TOKEN=$(<$tmp/aoai) DBX_TOKEN=$(<$tmp/dbx)
+rm -rf $tmp
+
+if [[ -z $ARM_TOKEN ]]; then
+  print -u2 "atac-az: no Azure token. Run 'az login' first."
+  exit 1
+fi
+
+exec atac "$@"
