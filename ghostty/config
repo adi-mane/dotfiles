@@ -1,0 +1,99 @@
+# — Visuals / readability —
+font-family = JetBrainsMono Nerd Font
+font-size = 13.5
+cursor-style = block
+cursor-style-blink = false
+bold-is-bright = true
+minimum-contrast = 3
+
+# — Window & rendering —
+window-padding-x = 8
+window-padding-y = 8
+window-step-resize = true
+window-colorspace = display-p3
+background-opacity = 0.90
+background-blur = 12
+unfocused-split-opacity = 0.60
+
+# — Background image (bring your own; none is included) —
+# background-image = ~/.config/ghostty/backgrounds/wallpaper.jpg
+# background-image-opacity = 0.35
+# background-image-position = center
+# background-image-fit = cover
+# background-image-repeat = false
+
+# — Mac Quirks —
+macos-option-as-alt = true
+
+# — Tabs & titlebar (macOS) —
+macos-titlebar-style = transparent
+window-new-tab-position = current
+
+# — Clipboard & paste safety —
+copy-on-select = clipboard
+clipboard-trim-trailing-spaces = true
+clipboard-read = ask
+clipboard-paste-protection = true
+clipboard-paste-bracketed-safe = true
+
+# — Mouse & scrolling —
+mouse-hide-while-typing = true
+mouse-scroll-multiplier = 1.2
+
+# — Shell integration —
+shell-integration = detect
+shell-integration-features = title,cursor
+
+
+# — Handy keybinds —
+# Global “quake” drop-down terminal
+keybind = global:cmd+grave_accent=toggle_quick_terminal
+
+# Fast splits
+keybind = cmd+d=new_split:down
+keybind = cmd+shift+d=new_split:right
+
+# Move between splits (Vim-style)
+keybind = cmd+alt+h=goto_split:left
+keybind = cmd+alt+j=goto_split:down
+keybind = cmd+alt+k=goto_split:up
+keybind = cmd+alt+l=goto_split:right
+
+
+# Zoom text in/out/reset
+# keybind = cmd+plus=font_size:increase
+# keybind = cmd+minus=font_size:decrease
+# keybind = cmd+0=font_size:reset
+
+# Cycle through tabs
+# keybind = cmd+shift+right=goto_tab:next
+# keybind = cmd+shift+left=goto_tab:prev
+
+# Split pane AND focus new pane
+# keybind = cmd+shift+return=new_split:right:focus
+
+# Close tab safely (confirm if multiple tabs)
+keybind = cmd+w=close_surface
+keybind = cmd+shift+w=close_tab
+
+# Panic button: clears screen & scrollback in one go
+# keybind = cmd+shift+k=clear_scrollback:all
+
+# Cycle through themes (requires multiple themes configured)
+# keybind = cmd+alt+t=cycle_theme
+
+# Restart shell in current pane
+# keybind = cmd+shift+r=restart_shell
+
+# Copy full path of current working dir
+# keybind = cmd+shift+c=copy_current_dir
+
+# Dramatic exit: close window with ⌘Q but ONLY after playing the "exit fade" animation
+# keybind = cmd+q=close_window:animate
+
+# Nerd Flex: Toggle showing current directory in titlebar
+# keybind = cmd+shift+d=toggle_title_dir
+
+# Open your dotfiles in VSCode from anywhere
+# keybind = global:ctrl+alt+d=run:command="code ~/.dotfiles"
+
