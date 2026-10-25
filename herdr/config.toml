@@ -1,0 +1,116 @@
+# herdr config, aligned with tmux (~/.config/tmux/tmux.conf).
+# herdr runs in its own Ghostty tab next to tmux, so it uses the same prefix
+# and, where an action exists in both, the same key. herdr's own defaults are
+# kept alongside (each binding takes a list).
+# Cheatsheet: ~/.config/herdr/cheatsheet.md (prefix i).
+# Check after editing: herdr config check; apply live: prefix r.
+
+onboarding = false
+
+[theme]
+# Same family as the tmux theme.
+name = "tokyo-night"
+auto_switch = false
+
+[theme.custom]
+# Brighter text on top of tokyo-night (defaults were too dim over the
+# translucent Ghostty background).
+text     = "#e0e6ff"
+subtext0 = "#c0caf5"
+overlay1 = "#a9b1d6"
+overlay0 = "#8c93bd"
+surface1 = "#565f89"
+
+[keys]
+prefix = "ctrl+space"
+
+# tmux muscle memory
+reload_config    = "prefix+r"
+detach           = ["prefix+d", "prefix+q"]
+split_vertical   = ["prefix+|", "prefix+v"]          # side by side
+split_horizontal = "prefix+minus"                    # stacked
+rename_tab       = ["prefix+comma", "prefix+shift+t"]
+rename_workspace = ["prefix+$", "prefix+shift+4"]   # tmux: rename session
+edit_scrollback  = ["prefix+enter", "prefix+e"]      # tmux: copy mode
+close_pane       = "prefix+x"
+close_tab        = "prefix+shift+x"                  # tmux: kill window
+zoom             = "prefix+z"
+resize_pane_left  = "prefix+shift+h"
+resize_pane_down  = "prefix+shift+j"
+resize_pane_up    = "prefix+shift+k"
+resize_pane_right = "prefix+shift+l"
+resize_mode       = "prefix+shift+r"
+
+# Agents
+open_notification_target = "prefix+o"                # jump to the agent that pinged
+next_agent       = "prefix+a"
+focus_agent      = "prefix+alt+1..9"                 # nth row of the agent panel
+switch_workspace = "ctrl+alt+1..9"                   # no prefix needed
+
+# Freed for the tmux popup letters below
+new_worktree     = "prefix+ctrl+g"                   # default was prefix+shift+g
+
+# Same popups as tmux, opened in the focused pane's folder.
+[[keys.command]]
+key = "prefix+shift+g"
+type = "popup"
+command = 'cd "${HERDR_ACTIVE_PANE_CWD:-$HOME}" && lazygit'
+width = "90%"
+height = "90%"
+
+[[keys.command]]
+key = "prefix+shift+o"
+type = "popup"
+command = 'cd "${HERDR_ACTIVE_PANE_CWD:-$HOME}" && yazi'
+width = "85%"
+height = "85%"
+
+[[keys.command]]
+key = "prefix+shift+e"
+type = "popup"
+command = 'cd "${HERDR_ACTIVE_PANE_CWD:-$HOME}" && exec "$SHELL"'
+width = "80%"
+height = "70%"
+
+[[keys.command]]
+key = "prefix+shift+b"
+type = "popup"
+command = "btop"
+width = "90%"
+height = "90%"
+
+[[keys.command]]
+key = "prefix+shift+a"
+type = "popup"
+command = '''cd "${HERDR_ACTIVE_PANE_CWD:-$HOME}" && zsh -c "~/.local/bin/fx; read -sk1 '?[any key to close]'"'''
+width = "85%"
+height = "85%"
+
+[[keys.command]]
+key = "prefix+shift+w"
+type = "popup"
+command = "~/.local/bin/atac-az"
+width = "90%"
+height = "90%"
+
+[[keys.command]]
+key = "prefix+i"
+type = "popup"
+command = "bat --paging=always --style=plain --language=markdown ~/.config/herdr/cheatsheet.md"
+width = "90%"
+height = "90%"
+
+[ui]
+show_agent_labels_on_pane_borders = true
+agent_panel_sort = "spaces"
+status_indicators = "symbols"      # distinct glyphs for blocked / working / done / idle
+accent = "#7aa2f7"                 # same blue as the tmux popup borders
+tab_bar_position = "bottom"        # like the tmux status bar
+prompt_new_tab_name = false        # tabs get a name on demand (prefix ,)
+prompt_new_workspace_name = true   # workspaces are projects: name them up front
+window_title = "herdr: {workspace}"
+
+[ui.toast]
+# Ask Ghostty for a macOS notification, so a waiting agent shows up while
+# you're in the tmux tab. "herdr" only showed toasts inside herdr.
+delivery = "terminal"
