@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""dbq: run SQL on a Databricks SQL warehouse from the Mac and write each result as TSV.
+
+  dbq PROFILE WAREHOUSE_ID OUTPREFIX "SQL" ["SQL" ...]
+
+Writes OUTPREFIX-1.tsv, OUTPREFIX-2.tsv, ... (header row first). A failed statement writes
+OUTPREFIX-N.err with the error and the script exits 1 at the end. Progress goes to stderr.
+
+Why: POST /api/2.0/sql/statements waits at most 50 s, and slow queries (information_schema, a cold
+serverless start) come back PENDING or RUNNING. A shell retry loop with no delay spins through its
+retries instantly. This polls every 5 s, follows result chunks, and keeps going for up to --max-wait.
+
+Uses the databricks CLI (`databricks api`), so auth is whatever the profile has (azure-cli,
+OAuth or a token).
+"""
+import argparse
+import json
+import subprocess
+import sys
+import time
+
+
+def api(profile, method, path, body=None):
+    cmd = ["databricks", "api", method, path, "--profile", profile]
+    if body is not None:
+        cmd += ["--json", json.dumps(body)]
+    r = subprocess.run(cmd, capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if r.returncode != 0:
+        raise RuntimeError(f"databricks api {method} {path} -> exit {r.returncode}: {r.stderr.strip()[:500]}")
+    return json.loads(r.stdout or "{}")
+
+
+def run(profile, wh, sql, max_wait, wait="50s"):
+    st = api(profile, "post", "/api/2.0/sql/statements",
+             {"warehouse_id": wh, "statement": sql, "wait_timeout": wait, "on_wait_timeout": "CONTINUE",
+              "disposition": "INLINE", "format": "JSON_ARRAY"})
+    sid, start = st.get("statement_id"), time.time()
+    while st.get("status", {}).get("state") in ("PENDING", "RUNNING"):
+        if time.time() - start > max_wait:
+            api(profile, "post", f"/api/2.0/sql/statements/{sid}/cancel")
+            raise RuntimeError(f"still {st['status']['state']} after {max_wait} s; cancelled {sid}")
+        print(f"  {sid} {st['status']['state']} {int(time.time() - start)} s", file=sys.stderr)
+        time.sleep(5)
+        st = api(profile, "get", f"/api/2.0/sql/statements/{sid}")
+    state = st.get("status", {}).get("state")
+    if state != "SUCCEEDED":
+        raise RuntimeError(f"{state}: {json.dumps(st.get('status', {}).get('error', {}))[:1000]}")
+    cols = [c["name"] for c in st.get("manifest", {}).get("schema", {}).get("columns", [])]
+    rows, res = [], st.get("result", {})
+    while True:
+        rows += res.get("data_array") or []
+        nxt = res.get("next_chunk_index")
+        if nxt is None:
+            break
+        res = api(profile, "get", f"/api/2.0/sql/statements/{sid}/result/chunks/{nxt}")
+    truncated = st.get("manifest", {}).get("truncated", False)
+    return cols, rows, truncated
+
+
+def cell(v):
+    return "" if v is None else str(v).replace("\t", " ").replace("\n", " ")
+
+
+def main():
+    p = argparse.ArgumentParser(description="Run SQL on a Databricks SQL warehouse; one TSV per statement.")
+    p.add_argument("profile"); p.add_argument("warehouse"); p.add_argument("outprefix")
+    p.add_argument("sql", nargs="+")
+    p.add_argument("--max-wait", type=int, default=900, help="seconds before cancelling a statement")
+    p.add_argument("--wait", default="50s", help="server-side wait before polling (0s or 5s-50s)")
+    a = p.parse_args()
+    failed = 0
+    for i, sql in enumerate(a.sql, 1):
+        try:
+            cols, rows, truncated = run(a.profile, a.warehouse, sql, a.max_wait, a.wait)
+        except Exception as e:
+            failed += 1
+            with open(f"{a.outprefix}-{i}.err", "w") as f:
+                f.write(f"{sql}\n\n{e}\n")
+            print(f"[{i}] FAILED: {e}", file=sys.stderr)
+            continue
+        with open(f"{a.outprefix}-{i}.tsv", "w") as f:
+            f.write("\t".join(cols) + "\n")
+            for r in rows:
+                f.write("\t".join(cell(v) for v in r) + "\n")
+        note = " (TRUNCATED by the warehouse: INLINE results cap at 25 MiB)" if truncated else ""
+        print(f"[{i}] {len(rows)} rows -> {a.outprefix}-{i}.tsv{note}", file=sys.stderr)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
