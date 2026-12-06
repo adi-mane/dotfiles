@@ -1,0 +1,21 @@
+{
+  "zoom": 0.8999999761581421,
+  "sounds": {
+    "enabled": true
+  },
+  "font_size": 14,
+  "font_weight": 500,
+  "font_ligatures": false,
+  "terminal_line_height": 1,
+  "terminal_cell_width": 1,
+  "terminal_scroll_speed": 1,
+  "telemetry": false,
+  "minimum_contrast": 1,
+  "theme": "tokyo-night",
+  "layouts": {
+    "main": {
+      "sidebar_button": "rail",
+      "helpers": "show"
+    }
+  }
+}
