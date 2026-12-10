@@ -12,9 +12,14 @@ retries instantly. This polls every 5 s, follows result chunks, and keeps going 
 
 Uses the databricks CLI (`databricks api`), so auth is whatever the profile has (azure-cli,
 OAuth or a token).
+
+A statement still running when dbq stops (Ctrl-C, --max-wait, or a poll that keeps failing) is
+cancelled, so the warehouse doesn't keep running it. Each statement runs on its own, so a `USE` in
+one doesn't carry to the next: pass --catalog and --schema instead.
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -30,18 +35,46 @@ def api(profile, method, path, body=None):
     return json.loads(r.stdout or "{}")
 
 
-def run(profile, wh, sql, max_wait, wait="50s"):
-    st = api(profile, "post", "/api/2.0/sql/statements",
-             {"warehouse_id": wh, "statement": sql, "wait_timeout": wait, "on_wait_timeout": "CONTINUE",
-              "disposition": "INLINE", "format": "JSON_ARRAY"})
+def api_get(profile, path, tries=3):
+    """GET, retried: one network blip or token refresh shouldn't abandon a running statement."""
+    for n in range(tries):
+        try:
+            return api(profile, "get", path)
+        except RuntimeError:
+            if n == tries - 1:
+                raise
+            time.sleep(2 * (n + 1))
+
+
+def cancel(profile, sid):
+    r = subprocess.run(["databricks", "api", "post", f"/api/2.0/sql/statements/{sid}/cancel",
+                        "--profile", profile], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    return r.returncode == 0
+
+
+def run(profile, wh, sql, max_wait, wait="50s", catalog=None, schema=None):
+    body = {"warehouse_id": wh, "statement": sql, "wait_timeout": wait, "on_wait_timeout": "CONTINUE",
+            "disposition": "INLINE", "format": "JSON_ARRAY"}
+    if catalog:
+        body["catalog"] = catalog
+    if schema:
+        body["schema"] = schema
+    st = api(profile, "post", "/api/2.0/sql/statements", body)
     sid, start = st.get("statement_id"), time.time()
-    while st.get("status", {}).get("state") in ("PENDING", "RUNNING"):
-        if time.time() - start > max_wait:
-            api(profile, "post", f"/api/2.0/sql/statements/{sid}/cancel")
-            raise RuntimeError(f"still {st['status']['state']} after {max_wait} s; cancelled {sid}")
-        print(f"  {sid} {st['status']['state']} {int(time.time() - start)} s", file=sys.stderr)
-        time.sleep(5)
-        st = api(profile, "get", f"/api/2.0/sql/statements/{sid}")
+    try:
+        while st.get("status", {}).get("state") in ("PENDING", "RUNNING"):
+            if time.time() - start > max_wait:
+                raise RuntimeError(f"still {st['status']['state']} after {max_wait} s")
+            print(f"  {sid} {st['status']['state']} {int(time.time() - start)} s", file=sys.stderr)
+            time.sleep(5)
+            st = api_get(profile, f"/api/2.0/sql/statements/{sid}")
+    except BaseException as e:  # --max-wait, failed polls, Ctrl-C: don't leave it running
+        if sid:
+            done = cancel(profile, sid)
+            print(f"  {'cancelled' if done else 'could not cancel'} {sid}", file=sys.stderr)
+            if isinstance(e, RuntimeError):
+                raise RuntimeError(f"{e}; {'cancelled' if done else 'could not cancel'} {sid}") from e
+        raise
     state = st.get("status", {}).get("state")
     if state != "SUCCEEDED":
         raise RuntimeError(f"{state}: {json.dumps(st.get('status', {}).get('error', {}))[:1000]}")
@@ -52,13 +85,13 @@ def run(profile, wh, sql, max_wait, wait="50s"):
         nxt = res.get("next_chunk_index")
         if nxt is None:
             break
-        res = api(profile, "get", f"/api/2.0/sql/statements/{sid}/result/chunks/{nxt}")
+        res = api_get(profile, f"/api/2.0/sql/statements/{sid}/result/chunks/{nxt}")
     truncated = st.get("manifest", {}).get("truncated", False)
     return cols, rows, truncated
 
 
 def cell(v):
-    return "" if v is None else str(v).replace("\t", " ").replace("\n", " ")
+    return "" if v is None else str(v).replace("\t", " ").replace("\r", " ").replace("\n", " ")
 
 
 def main():
@@ -67,11 +100,23 @@ def main():
     p.add_argument("sql", nargs="+")
     p.add_argument("--max-wait", type=int, default=900, help="seconds before cancelling a statement")
     p.add_argument("--wait", default="50s", help="server-side wait before polling (0s or 5s-50s)")
+    p.add_argument("--catalog", help="default catalog for every statement")
+    p.add_argument("--schema", help="default schema for every statement")
     a = p.parse_args()
     failed = 0
     for i, sql in enumerate(a.sql, 1):
+        # Drop this statement's output from an earlier run, so a stale .tsv can't sit next to
+        # a new .err (or the other way round).
+        for ext in ("tsv", "err"):
+            try:
+                os.remove(f"{a.outprefix}-{i}.{ext}")
+            except FileNotFoundError:
+                pass
         try:
-            cols, rows, truncated = run(a.profile, a.warehouse, sql, a.max_wait, a.wait)
+            cols, rows, truncated = run(a.profile, a.warehouse, sql, a.max_wait, a.wait, a.catalog, a.schema)
+        except KeyboardInterrupt:
+            print(f"[{i}] interrupted", file=sys.stderr)
+            sys.exit(130)
         except Exception as e:
             failed += 1
             with open(f"{a.outprefix}-{i}.err", "w") as f:

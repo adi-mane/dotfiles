@@ -1,9 +1,10 @@
 #!/bin/zsh
 # atac-az: run atac with fresh Azure tokens from your `az login`.
 #
-# The tokens only live in atac's process environment (atac reads OS env vars
-# as {{VAR}}), so nothing is written to disk. They last about an hour; quit
-# and relaunch to refresh.
+# The tokens end up in atac's process environment (atac reads OS env vars as
+# {{VAR}}). On the way they pass through a private temp folder (mode 0700),
+# removed as soon as they are read. They last about an hour; quit and relaunch
+# to refresh.
 #
 #   atac-az                                   TUI
 #   atac-az request send Azure/arm-subscriptions --env prod --status-code
@@ -31,5 +32,7 @@ if [[ -z $ARM_TOKEN ]]; then
   print -u2 "atac-az: no Azure token. Run 'az login' first."
   exit 1
 fi
+[[ -z $AOAI_TOKEN ]] && print -u2 "atac-az: no Azure OpenAI token; {{AOAI_TOKEN}} requests will fail."
+[[ -z $DBX_TOKEN ]] && print -u2 "atac-az: no Azure Databricks token; {{DBX_TOKEN}} requests will fail."
 
 exec atac "$@"
