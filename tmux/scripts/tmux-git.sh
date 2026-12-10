@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Status-bar segment: repo name + branch + dirty flag for the active pane's path.
+# Runs every few seconds: don't refresh or lock .git/index (that collides with
+# your own git commands as "index.lock: File exists").
+export GIT_OPTIONAL_LOCKS=0
 p="${1:-$PWD}"
 [ -d "$p" ] || p=$(dirname "$p")
 if root=$(git -C "$p" rev-parse --show-toplevel 2>/dev/null); then
