@@ -18,7 +18,7 @@ place() { # place <mode link|copy> <repo path> <target>
   fi
   mkdir -p "$(dirname "$dst")"
   if [ "$1" = link ]; then ln -s "$src" "$dst"; else cp "$src" "$dst"; fi
-  echo "$1 ${dst/#$HOME/~}"
+  echo "$1 ${dst/#$HOME/"~"}"
 }
 
 place link ghostty/config            "$HOME/.config/ghostty/config"
@@ -30,6 +30,6 @@ place link claude/statusline-command.sh "$HOME/.claude/statusline-command.sh"
 for f in atac-az fx dbq; do place link "bin/$f" "$HOME/.local/bin/$f"; done
 [ "${1:-}" = --zsh ] && place link zsh/.zshrc "$HOME/.zshrc"
 
-[ -d "$BACKUP" ] && echo "Old files are in ${BACKUP/#$HOME/~}"
+[ -d "$BACKUP" ] && echo "Old files are in ${BACKUP/#$HOME/"~"}"
 echo "Claude Code status line: add to ~/.claude/settings.json"
 echo '  "statusLine": { "type": "command", "command": "sh ~/.claude/statusline-command.sh" }'

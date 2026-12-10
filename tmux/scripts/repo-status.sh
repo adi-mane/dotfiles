@@ -10,7 +10,8 @@ ORG=$'\e[38;5;215m'; RED=$'\e[38;5;210m'; RST=$'\e[0m'
 
 printf '%s\n\n' "${B}${BLU}  REPOS${RST}  ${DIM}$(basename "$ROOT")${RST}"
 
-fd -H -u -t d -d 3 '^\.git$' "$ROOT" 2>/dev/null \
+# No -t d: a worktree's or submodule's .git is a file.
+fd -H -u -d 3 '^\.git$' "$ROOT" 2>/dev/null \
  | sed 's|/\.git/*$||' \
  | sort \
  | while IFS= read -r repo; do
@@ -29,13 +30,17 @@ fd -H -u -t d -d 3 '^\.git$' "$ROOT" 2>/dev/null \
      when=$(git -C "$repo" log -1 --format='%cr' 2>/dev/null | sed 's/ ago//')
      [ -z "$when" ] && when='no commits'
 
-     state=""
-     [ "$mod"    -gt 0 ] && state+="${ORG}${mod}M${RST} "
-     [ "$unt"    -gt 0 ] && state+="${RED}${unt}?${RST} "
-     [ "${ahead:-0}"  -gt 0 ] && state+="${GRN}↑${ahead}${RST} "
-     [ "${behind:-0}" -gt 0 ] && state+="${BLU}↓${behind}${RST} "
-     [ -z "$state" ] && state="${DIM}clean${RST}"
+     # Built twice: plain to measure, coloured to print, since printf's width
+     # would count the colour codes.
+     state=""; plain=""
+     add() { state+="$1$2${RST} "; plain+="$2 "; }
+     [ "$mod"    -gt 0 ] && add "$ORG" "${mod}M"
+     [ "$unt"    -gt 0 ] && add "$RED" "${unt}?"
+     [ "${ahead:-0}"  -gt 0 ] && add "$GRN" "↑${ahead}"
+     [ "${behind:-0}" -gt 0 ] && add "$BLU" "↓${behind}"
+     [ -z "$plain" ] && add "$DIM" "clean"
+     pad=$(( 14 - ${#plain} )); [ "$pad" -lt 1 ] && pad=1
 
-     printf '  %-28s %s%-14s%s %-24b %s%s%s\n' \
-       "$name" "$DIM" "$branch" "$RST" "$state" "$DIM" "$when" "$RST"
+     printf '  %-28s %s%-14s%s %s%*s%s%s%s\n' \
+       "$name" "$DIM" "$branch" "$RST" "$state" "$pad" "" "$DIM" "$when" "$RST"
    done

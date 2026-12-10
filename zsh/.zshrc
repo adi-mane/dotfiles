@@ -1,7 +1,4 @@
 # ===== PATH Configuration =====
-# Other paths (Homebrew, cargo, uv) are managed by their own init blocks below
-export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
-
 # Homebrew Configuration
 export HOMEBREW_PREFIX="/opt/homebrew"
 export HOMEBREW_CELLAR="/opt/homebrew/Cellar"
@@ -9,6 +6,10 @@ export HOMEBREW_REPOSITORY="/opt/homebrew"
 export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:$PATH"
 export MANPATH="/opt/homebrew/share/man:$MANPATH"
 export INFOPATH="/opt/homebrew/share/info:$INFOPATH"
+
+# Your own scripts come before Homebrew's, so ~/.local/bin/fx isn't shadowed by
+# Homebrew's fx (a JSON viewer) if that is ever installed.
+export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"
 
 # ===== Starship Prompt =====
 eval "$(starship init zsh)"
@@ -18,7 +19,13 @@ eval "$(zoxide init zsh)"
 
 # ===== Zsh Configuration =====
 setopt autocd
-setopt correctall
+setopt correct            # commands only; correctall also "corrects" file arguments
+
+# History: macOS's /etc/zshrc keeps only 1000 entries.
+HISTFILE=$HOME/.zsh_history
+HISTSIZE=50000
+SAVEHIST=50000
+setopt share_history hist_ignore_dups
 
 # ===== Security and Certificates =====
 # Refresh the CA bundle at most once a week instead of on every shell (~0.5s each).
@@ -69,6 +76,8 @@ source /opt/homebrew/opt/autoenv/activate.sh
 fuck() { unfunction fuck; eval $(thefuck --alias); fuck "$@"; }
 
 # ===== Aliases =====
+alias t='~/.config/tmux/main.sh'      # build or attach the tmux `main` session
+alias h='~/.config/herdr/start.sh'    # start or attach herdr
 if [ -f ~/.zsh_aliases ]; then
     source ~/.zsh_aliases
 fi
@@ -104,10 +113,11 @@ zstyle ':fzf-tab:complete:*' switch-group '<' '>'   # switch groups with < / >
 
 export NVM_DIR="$HOME/.nvm"
 # Lazy-load nvm: sourcing it eagerly ran `nvm use default` on every shell (~2.9s)
-# and still left `nvm current` == system (node comes from Homebrew). First call to
-# nvm/node/npm/npx below loads the real nvm, then re-runs the command.
+# and still left `nvm current` == system (node comes from Homebrew). The first
+# call to nvm loads the real nvm, then re-runs the command; node, npm and npx
+# stay Homebrew's until then.
 _load_nvm() {
-  unfunction nvm node npm npx 2>/dev/null
+  unfunction nvm 2>/dev/null
   [ -s "/opt/homebrew/opt/nvm/nvm.sh" ] && \. "/opt/homebrew/opt/nvm/nvm.sh"
   [ -s "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm" ] && \. "/opt/homebrew/opt/nvm/etc/bash_completion.d/nvm"
 }

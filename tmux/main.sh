@@ -13,7 +13,8 @@ attach() {
 }
 
 if tmux has-session -t "=$S" 2>/dev/null; then
-  echo "session '$S' already exists — attaching"
+  # Not from prefix M: run-shell would show this over the pane.
+  [ -z "${TMUX:-}" ] && echo "session '$S' already exists — attaching"
   attach; exit 0
 fi
 
