@@ -43,12 +43,8 @@ export NODE_EXTRA_CA_CERTS="$HOME/.mac-ca-roots"  # node, npm, bun
 export UV_SYSTEM_CERTS=True                       # uv reads the keychain directly (was UV_NATIVE_TLS, deprecated)
 export ATAC_MAIN_DIR="$HOME/api-collections"   # atac collections; run `atac-az` for Azure tokens
 # ===== Plugins =====
-
-# Zsh Syntax Highlighting
-source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
-
-# Zsh Autosuggestions
-source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+# zsh-autosuggestions and zsh-syntax-highlighting wrap widgets, so they load at
+# the end of this file, after fzf-tab.
 
 # Zsh Interactive CD (https://github.com/changyuheng/zsh-interactive-cd)
 [ -f ~/zsh-interactive-cd.zsh ] && source ~/zsh-interactive-cd.zsh
@@ -74,13 +70,19 @@ fi
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
 # ===== Completions =====
-# Fabric + any custom completions in ~/.zsh/completions/
-fpath=(~/.zsh/completions $fpath)
+# Fabric + any custom completions in ~/.zsh/completions/, and Homebrew's (gh, fd,
+# bat, starship...), which `brew shellenv` would add but the exports above don't.
+fpath=(~/.zsh/completions /opt/homebrew/share/zsh/site-functions $fpath)
 # Rebuild the completion dump (with its security audit) at most once a day;
 # otherwise load the cached dump with -C. Saves ~0.8s/shell.
 # Force a rebuild after installing new completions: rm -f ~/.zcompdump && exec zsh
 autoload -Uz compinit
-if [[ -n ~/.zcompdump(#qN.mh+24) ]]; then compinit; else compinit -C; fi
+# The (#q...) glob qualifier needs extendedglob; without it the test is always
+# true and the full compinit runs every time.
+() {
+  setopt localoptions extendedglob
+  if [[ -n ~/.zcompdump(#qN.mh+24) ]]; then compinit; else compinit -C; fi
+}
 compdef _atac atac-az
 
 # fzf-tab: replace zsh menu selection with fzf (must load after compinit)
@@ -104,3 +106,9 @@ _load_nvm() {
 }
 nvm() { _load_nvm; nvm "$@"; }
 ssh-add --apple-load-keychain -q 2>/dev/null
+
+# ===== Widget-wrapping plugins: keep these last =====
+# fzf-tab must come before them, and zsh-syntax-highlighting must be sourced
+# after every other widget is defined.
+source /opt/homebrew/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+source /opt/homebrew/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
