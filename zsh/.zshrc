@@ -27,14 +27,21 @@ setopt correctall
 # (and git, pip) points at it.
 # Force a rebuild any time with: rm ~/.mac-ca-roots && exec zsh
 if [[ ! -f $HOME/.mac-ca-roots || -n $(find $HOME/.mac-ca-roots -mtime +7 2>/dev/null) ]]; then
-  # Build into a temp file and swap only if it has certs, so a failed run can't empty the bundle.
-  (security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain && \
-   security find-certificate -a -p /Library/Keychains/System.keychain) > $HOME/.mac-ca-roots.tmp 2>/dev/null
-  if grep -q 'BEGIN CERTIFICATE' $HOME/.mac-ca-roots.tmp 2>/dev/null; then
-    mv -f $HOME/.mac-ca-roots.tmp $HOME/.mac-ca-roots
-  else
-    rm -f $HOME/.mac-ca-roots.tmp
-  fi
+  # Build into a temp file of this shell's own (shells started together, as in a
+  # tmux restore, used to interleave writes into one shared .tmp) and swap it in
+  # with mv, which is atomic, only if every certificate in it is complete.
+  () {
+    local tmp begins ends
+    tmp=$(mktemp "$HOME/.mac-ca-roots.XXXXXX") || return
+    (security find-certificate -a -p /System/Library/Keychains/SystemRootCertificates.keychain && \
+     security find-certificate -a -p /Library/Keychains/System.keychain) > $tmp 2>/dev/null
+    begins=$(grep -c 'BEGIN CERTIFICATE' $tmp) ends=$(grep -c 'END CERTIFICATE' $tmp)
+    if (( begins > 0 && begins == ends )); then
+      chmod 644 $tmp && mv -f $tmp $HOME/.mac-ca-roots
+    else
+      rm -f $tmp
+    fi
+  }
 fi
 
 export REQUESTS_CA_BUNDLE="$HOME/.mac-ca-roots"   # python requests, az CLI
